@@ -39,6 +39,10 @@ import { CheckSheet, Headline, SapComparison } from "@/components/calc/Results";
 import { PrintRecord } from "@/components/calc/PrintRecord";
 import { DrawingReader } from "@/components/calc/DrawingReader";
 
+/** The in-app AI drawing reader uses Lovable AI credits. Drawings are read in Claude instead, which
+ *  produces a job file to open here. Set to true to bring the button back. */
+const SHOW_DRAWING_READER = false;
+
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
@@ -125,8 +129,16 @@ function Index() {
   const openFile = async (file?: File) => {
     if (!file) return;
     if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
-      setReaderFile(file);
-      setReaderOpen(true);
+      if (SHOW_DRAWING_READER) {
+        setReaderFile(file);
+        setReaderOpen(true);
+      } else {
+        toast.info("Drawings are read in Claude", {
+          description:
+            "Drop the drawing pack into the 'floor and envelope area calculator' project in Claude. It sends back a job file (.envelope.json) to open here.",
+          duration: 10000,
+        });
+      }
       return;
     }
     try {
@@ -178,17 +190,19 @@ function Index() {
               <RotateCcw className="size-4" />
               Plot 4 example
             </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setReaderFile(null);
-                setReaderOpen(true);
-              }}
-            >
-              <Sparkles className="size-4" />
-              Read drawings (PDF)
-            </Button>
+            {SHOW_DRAWING_READER && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setReaderFile(null);
+                  setReaderOpen(true);
+                }}
+              >
+                <Sparkles className="size-4" />
+                Read drawings (PDF)
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
               <FolderOpen className="size-4" />
               Open
