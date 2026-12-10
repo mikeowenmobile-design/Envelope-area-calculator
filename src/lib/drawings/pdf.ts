@@ -79,9 +79,11 @@ async function pageText(page: PDFPageProxy): Promise<TextItem[]> {
 }
 
 const KIND_RULES: [RegExp, SheetKind][] = [
+  [/site plan|location plan|block plan/i, "other"],
   [/\bsections?\b/i, "sections"],
-  [/base above|blockwork|setting.?out/i, "blockwork"],
-  [/trench|foundation|base layout/i, "foundations"],
+  // the base layout carries the setting-out dimensions when there is no separate "base above b & b" sheet
+  [/base above|blockwork|setting.?out|base layout/i, "blockwork"],
+  [/trench|foundation/i, "foundations"],
   [/ground floor/i, "ground-floor"],
   [/first floor/i, "first-floor"],
   [/second floor|attic|loft (plan|layout)/i, "second-floor"],
@@ -171,6 +173,9 @@ export async function listPages(doc: PDFDocumentProxy): Promise<PageInfo[]> {
       recommended: RECOMMENDED.includes(kind),
     });
   }
+  // where a pack has both a "base above b & b" sheet and a base layout, the first one is enough
+  if (out.some((p) => /base above/i.test(p.title)))
+    for (const p of out) if (/base layout/i.test(p.title)) p.recommended = false;
   return out;
 }
 

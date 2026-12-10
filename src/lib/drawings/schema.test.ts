@@ -36,3 +36,18 @@ describe("drawing reader helpers", () => {
     expect(r.envelopeArea).toBeCloseTo(542.09, 1);
   });
 });
+
+describe("cut-off replies", () => {
+  it("keeps the complete part of a reply that ran out of room", () => {
+    const cut =
+      '{"sheet":{"title":"Ground Floor"},"rooms":[{"name":"Study","heated":true},{"name":"Recessed entrance lobby outside D7-1 (east,';
+    const r = parseJsonReply(cut) as { sheet: { title: string }; rooms: unknown[] };
+    expect(r.sheet.title).toBe("Ground Floor");
+    expect(r.rooms).toHaveLength(1);
+  });
+  it("sorts the Phillips base layout as a setting-out sheet", () => {
+    expect(classify(["Drawing Name", "Base Layout"]).kind).toBe("blockwork");
+    expect(classify(["Drawing Name", "Site plan"]).kind).toBe("other");
+    expect(classify(["Drawing Name", "Trench Plan"]).kind).toBe("foundations");
+  });
+});

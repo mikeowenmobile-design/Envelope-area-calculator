@@ -22,7 +22,7 @@ export const readSheet = createServerFn({ method: "POST" })
       system: SHEET_READER,
       text: sheetUserText(data),
       images: data.images,
-      maxTokens: 8000,
+      maxTokens: 16000,
     });
     return {
       pageNo: data.pageNo,
@@ -46,7 +46,7 @@ export const assembleModel = createServerFn({ method: "POST" })
     const reply = await callModel({
       system: ASSEMBLER,
       text: assemblerUserText(data.sheets, data.hint),
-      maxTokens: 12000,
+      maxTokens: 20000,
     });
     return { json: JSON.stringify(parseJsonReply(reply)) };
   });

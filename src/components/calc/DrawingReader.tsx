@@ -135,6 +135,7 @@ export function DrawingReader({
       const { prepareSheet } = await import("@/lib/drawings/pdf");
       const { readSheet, assembleModel } = await import("@/lib/drawings/drawings.functions");
       const results: { pageNo: number; title: string; facts: unknown }[] = [];
+      const failed: string[] = [];
       const queue = [...picked];
       let fatal: unknown = null;
       const worker = async () => {
@@ -147,22 +148,25 @@ export function DrawingReader({
             update(p.pageNo, { state: "done", factsJson: r.factsJson });
           } catch (e) {
             update(p.pageNo, { state: "failed", message: friendly(e) });
+            failed.push(`Sheet ${p.pageNo} (${p.title}) could not be read: ${friendly(e)}`);
             if (String(e).includes("AI_NOT_CONNECTED") || /40[12]/.test(String(e))) fatal = e;
           }
         }
       };
       await Promise.all([worker(), worker(), worker()]);
       if (fatal) throw fatal;
-      if (!results.length) throw new Error("No sheet could be read.");
+      if (!results.length) throw new Error(`No sheet could be read. ${failed.join(" ")}`);
       setPhase("Putting the house together");
       results.sort((a, b) => a.pageNo - b.pageNo);
       const { json } = await assembleModel({ data: { hint, sheets: results } });
       const parsed = AssembledSchema.safeParse(JSON.parse(json));
       if (!parsed.success)
         throw new Error(
-          `The AI's answer was not in the expected shape: ${parsed.error.issues[0]?.message ?? ""}`,
+          (failed.length ? `${failed.join(" ")} ` : "") +
+            `The AI could not build the house from what it read (${parsed.error.issues[0]?.message ?? "unexpected answer"}). Tick more sheets, such as the base layout, and try again.`,
         );
       const { model, problems } = toModel(parsed.data);
+      problems.unshift(...failed);
       let result: Result | null = null;
       try {
         const { calculate } = await import("@/lib/envelope/envelope");

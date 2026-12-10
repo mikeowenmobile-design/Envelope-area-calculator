@@ -60,14 +60,56 @@ export const AssembledSchema = z.object({
 });
 export type Assembled = z.infer<typeof AssembledSchema>;
 
-/** Pull the JSON object out of a model reply (it may arrive inside a code fence or with words around it). */
+/** Pull the JSON object out of a model reply (it may arrive inside a code fence or with words around it).
+ *  A reply cut off part-way (the model ran out of output room) is trimmed back to the last complete item
+ *  and closed, so the facts that did arrive can still be used. */
 export function parseJsonReply(reply: string): unknown {
   const fenced = reply.match(/```(?:json)?\s*([\s\S]*?)```/);
   const body = fenced?.[1] ?? reply;
-  const start = body.indexOf("{"),
-    end = body.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("The AI reply did not contain any JSON");
-  return JSON.parse(body.slice(start, end + 1));
+  const start = body.indexOf("{");
+  if (start < 0) throw new Error("The AI reply did not contain any JSON");
+  const end = body.lastIndexOf("}");
+  if (end > start) {
+    try {
+      return JSON.parse(body.slice(start, end + 1));
+    } catch {
+      /* fall through to repair */
+    }
+  }
+  const repaired = repairTruncatedJson(body.slice(start));
+  if (repaired === undefined) throw new Error("The AI reply was cut off and could not be read");
+  return repaired;
+}
+
+/** Close a JSON text that was cut off: back up to the last comma outside a string and close the open brackets. */
+export function repairTruncatedJson(text: string): unknown {
+  const cuts: { idx: number; closers: string }[] = [];
+  const stack: string[] = [];
+  let inString = false,
+    escape = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (escape) escape = false;
+      else if (c === "\\") escape = true;
+      else if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') inString = true;
+    else if (c === "{") stack.push("}");
+    else if (c === "[") stack.push("]");
+    else if (c === "}" || c === "]") stack.pop();
+    else if (c === ",") cuts.push({ idx: i, closers: [...stack].reverse().join("") });
+  }
+  for (let k = cuts.length - 1; k >= 0 && k >= cuts.length - 200; k--) {
+    const cut = cuts[k]!;
+    try {
+      return JSON.parse(text.slice(0, cut.idx) + cut.closers);
+    } catch {
+      /* try an earlier cut */
+    }
+  }
+  return undefined;
 }
 
 const id = () => Math.random().toString(36).slice(2, 9);

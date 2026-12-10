@@ -28,6 +28,11 @@ Return ONLY a JSON object with these keys (empty arrays where nothing applies):
   "uncertainties": [ string ]
 }
 
+Keep it short and to the point: the whole answer must stay under about 2,500 words.
+Leave out drainage, services, windows, doors, furniture, fixtures and title-block text.
+Report only figures that help find the size and shape of the heated building: overall and wing dimensions, wall positions,
+internal room sizes, floor and ceiling levels, pitches, eaves and ridge heights, wall and roof build-ups.
+
 Notes:
 - "o/all inner blockwork" and similar dimensions on base/blockwork sheets are setting-out dimensions to the OUTER face of the inner leaf. Say so in "basis".
 - Dimensions marked "≈" on floor plans are usually internal finished room sizes.
@@ -82,6 +87,10 @@ WORKED EXAMPLE (Border Oak plot, SIP walls, finished value = setting-out - 177.5
   an annex with room in the roof -> both sides {eaves 2502, pitch 47.5}, ceiling 4600;
   a recessed porch under the first floor -> remove box from below floor (z0 -100) up to the GF ceiling (2298);
   two dormers -> add boxes. That house came to 542.09 m2 envelope.
+
+Always return at least one wing. If key sheets are missing or a figure is not given, make your best estimate from
+what you have (room sizes, scaled positions, other sheets), mark that wing "low" confidence, and say in "assumptions"
+exactly what is estimated and which sheet would confirm it. Never return an empty "wings" list.
 
 Return ONLY a JSON object:
 {
