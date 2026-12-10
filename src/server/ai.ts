@@ -1,12 +1,22 @@
 import { GatewayError, streamMessage } from "@lovable.dev/ai-gateway";
 
 // The Messages surface has no bundled model types (they come from `ai-gateway generate`, which needs the
-// project's API key). This narrow signature covers exactly what this file sends and reads.
+// project's API key). These narrow types cover exactly what this file sends and reads.
+type MessagesContentBlock =
+  | { type: "text"; text: string }
+  | {
+      type: "image";
+      source: {
+        type: "base64";
+        media_type: "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+        data: string;
+      };
+    };
 type MessagesStreamEvent = { type: string; delta?: { type?: string; text?: string } };
 type MessagesPayload = {
   model: string;
   system: string;
-  messages: { role: "user"; content: unknown[] }[];
+  messages: { role: "user"; content: MessagesContentBlock[] }[];
   max_tokens: number;
 };
 const streamClaude = streamMessage as unknown as (
