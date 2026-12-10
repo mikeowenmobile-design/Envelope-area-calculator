@@ -1,29 +1,29 @@
 # Envelope Area Calculator
 
-## Scope and assumption
-Build a usable **building-envelope area calculator** on the home page, replacing the current placeholder. Since the envelope-type question was skipped, this plan assumes a rectangular building with a flat roof, not a paper mailing envelope.
+Built outside Lovable and synced through GitHub. Read this before changing anything.
 
-## Calculator
-- Inputs for building length, width, and wall height, with metres or feet selectable. Switching units converts existing measurements.
-- Optional window and door rows with width, height, and quantity; rows can be added or removed.
-- Immediate results for gross wall area, opening area, net opaque wall area, roof area, floor area, and total envelope area.
-- A clearly separated opaque-envelope total deducts openings; the gross-envelope total retains them because windows and doors are also part of the envelope.
-- Roof and floor inclusion controls make the total's boundaries explicit. No pitched roofs or irregular building geometry in this version.
-- Blank inputs start empty, with a clear empty result state. Invalid measurements and openings exceeding gross wall area show errors rather than misleading totals.
-- Reset clears measurements and restores defaults.
+## Purpose
+Envelope area, floor area per storey and volume for air tightness testing, measured to
+ATTMA TSL1 Issue 4 (section 2) and CIBSE TM23:2022 (sections 2.2, 4.2.1 and 6.1), with a
+printable calculation record and a site check sheet. For a UK ATTMA tester (Huramic Ltd).
 
-## Appearance
-A clean architectural workspace with white and light-grey surfaces, charcoal typography, forest-green actions, and a contrasting opening-area accent. The calculator opens immediately, without a marketing page. Place measurements alongside an original labelled building diagram and a scannable area breakdown; stack these cleanly on phones. Use accessible labels, clear units, keyboard-friendly controls, and restrained motion.
+## How it works
+- `src/lib/envelope/envelope.ts` — the calculation engine. Each part of the house is a "wing":
+  a plan rectangle (internal finished faces, mm) extruded along its ridge with one cross-section
+  (wall heights, roof pitches, optional flat ceiling). Boxes are added (dormers, bays) or cut out
+  (recessed porches, garages). The solids are joined with `manifold-3d` (WASM); envelope area is
+  the joined surface area, volume its volume, floor areas are slices just above each storey level.
+- `src/lib/envelope/plot4.ts` + `envelope.test.ts` — the reference case (Plot 4 The White House,
+  Luston): envelope 542.09 m², GF 118.66 m², FF 124.86 m², volume 596.72 m³. Keep this test passing.
+- `src/lib/envelope/job.ts` — job details, autosave in the browser, save/open job files.
+- `src/components/calc/*` — inputs, plan and section sketches, results, SAP comparison,
+  site check sheet, and the print-only calculation record (Print / PDF).
+- `src/routes/index.tsx` — the single page. Rendered on the client only.
 
-## Technical implementation
-- Keep the existing TanStack Start routing and put the calculator at `/`.
-- Separate pure area and unit-conversion calculations from the input and results displays.
-- Use the existing design-system controls and semantic colour tokens.
-- Keep calculations in the browser; no account, Cloud connection, or saved-project feature is required.
-- Add calculator-specific page titles, descriptions, and social metadata.
+## Rules
+- Do not change the calculation engine without running `npm test`.
+- All lengths are entered in mm, heights above ground floor finished level.
 
-## Verification
-- Test a 10 × 8 × 3 metre building: walls 108 m², roof 80 m², floor 80 m², gross total 268 m².
-- Test a 2 × 1.5 metre window and a 1 × 2 metre door: openings 5 m², net walls 103 m², opaque total 263 m², gross total still 268 m².
-- Test roof/floor exclusions, repeated openings, unit conversion, and invalid measurements.
-- Run the relevant tests and verify measurement entry, opening deductions, unit switching, and reset in the live calculator on desktop and mobile.
+## Next stage (not built yet)
+Drop in a PDF drawing pack and have AI read the plans and sections into wings for the tester to
+confirm. Model calls must go through Lovable's AI gateway from a server function.
