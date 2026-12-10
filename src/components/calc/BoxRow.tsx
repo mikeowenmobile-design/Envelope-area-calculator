@@ -39,6 +39,7 @@ export function BoxRow({
             <SelectContent>
               <SelectItem value="add">Add (dormer, bay)</SelectItem>
               <SelectItem value="remove">Cut out (recess, garage)</SelectItem>
+              <SelectItem value="void">Void (no floor: stairwell, gallery)</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -65,7 +66,9 @@ export function BoxRow({
       <p className="text-[11px] text-muted-foreground">
         {box.kind === "add"
           ? "Draw the box from the dormer front back into the main roof, up to the dormer ceiling. Only the part outside the wing counts."
-          : "Draw the box over the space to take out, e.g. a recessed porch from below floor level up to its soffit."}
+          : box.kind === "void"
+            ? "Draw the box over the open space on plan, spanning the floor level it has no floor on. It changes only the floor area."
+            : "Draw the box over the space to take out, e.g. a recessed porch from below floor level up to its soffit."}
       </p>
     </div>
   );

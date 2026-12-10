@@ -42,7 +42,7 @@ export const AssembledSchema = z.object({
     .array(
       z.object({
         name: z.string(),
-        kind: z.enum(["add", "remove"]),
+        kind: z.enum(["add", "remove", "void"]),
         x0: num,
         x1: num,
         y0: num,

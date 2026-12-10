@@ -148,9 +148,9 @@ export function PlanSketch({ model }: { model: Model }) {
             y={Math.min(b.y0, b.y1)}
             width={Math.abs(b.x1 - b.x0)}
             height={Math.abs(b.y1 - b.y0)}
-            fill={b.kind === "remove" ? "url(#hatch)" : "#2f6f4e"}
+            fill={b.kind === "remove" ? "url(#hatch)" : b.kind === "void" ? "none" : "#2f6f4e"}
             fillOpacity={b.kind === "remove" ? 0.7 : 0.25}
-            stroke={b.kind === "remove" ? "#b3261e" : "#2f6f4e"}
+            stroke={b.kind === "remove" ? "#b3261e" : b.kind === "void" ? "#666666" : "#2f6f4e"}
             strokeDasharray={`${fs / 2} ${fs / 3}`}
             strokeWidth={fs * 0.1}
           />

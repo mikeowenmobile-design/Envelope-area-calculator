@@ -204,7 +204,9 @@ export function PrintRecord({
             {model.boxes.map((b) => (
               <tr key={b.id}>
                 <td className="!text-left">{b.name}</td>
-                <td>{b.kind === "add" ? "added" : "cut out"}</td>
+                <td>
+                  {b.kind === "add" ? "added" : b.kind === "void" ? "void (no floor)" : "cut out"}
+                </td>
                 <td>
                   {mm(b.x0)} – {mm(b.x1)}
                 </td>

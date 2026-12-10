@@ -60,7 +60,9 @@ export type Wing = {
 export type Box = {
   id: string;
   name: string;
-  kind: "add" | "remove";
+  /** add = dormer/bay; remove = recess/garage; void = open space with no floor (stairwell, gallery void):
+   *  leaves the envelope and volume alone and only takes its plan area off any storey whose level it spans */
+  kind: "add" | "remove" | "void";
   x0: number;
   x1: number;
   y0: number;
@@ -170,6 +172,8 @@ function polyArea(p: [number, number][]) {
 }
 
 const M = 0.001; // mm -> m
+/** mm -> m, snapped to the nearest mm so that wings typed to meet (e.g. 8133.2 + 4108.0 and 12241.1) really touch */
+const mm = (v: number) => Math.round(v) * M;
 
 export async function calculate(model: Model): Promise<Result> {
   const { Manifold } = await wasm();
@@ -201,7 +205,7 @@ export async function calculate(model: Model): Promise<Result> {
       for (const t of [0, w.length]) {
         const X = w.ridgeAlong === "y" ? w.x + u : w.x + t;
         const Y = w.ridgeAlong === "y" ? w.y + t : w.y + u;
-        pts.push([X * M, Y * M, z * M]);
+        pts.push([mm(X), mm(Y), mm(z)]);
       }
     let wingSolid = Manifold.hull(pts);
     const ends = [w.endA, w.endB];
@@ -229,7 +233,7 @@ export async function calculate(model: Model): Promise<Result> {
         for (const u of [0, w.width]) {
           const X = w.ridgeAlong === "y" ? w.x + u : w.x + t;
           const Y = w.ridgeAlong === "y" ? w.y + t : w.y + u;
-          ep.push([X * M, Y * M, z * M]);
+          ep.push([mm(X), mm(Y), mm(z)]);
         }
       wingSolid = wingSolid.intersect(Manifold.hull(ep));
     }
@@ -239,7 +243,7 @@ export async function calculate(model: Model): Promise<Result> {
   const boxSolid = (b: Box) => {
     const pts: [number, number, number][] = [];
     for (const X of [b.x0, b.x1])
-      for (const Y of [b.y0, b.y1]) for (const Z of [b.z0, b.z1]) pts.push([X * M, Y * M, Z * M]);
+      for (const Y of [b.y0, b.y1]) for (const Z of [b.z0, b.z1]) pts.push([mm(X), mm(Y), mm(Z)]);
     return Manifold.hull(pts);
   };
   for (const b of model.boxes.filter((b) => b.kind === "add")) {
@@ -262,7 +266,14 @@ export async function calculate(model: Model): Promise<Result> {
   const floorAreas = model.storeys.map((s) => ({
     name: s.name,
     level: s.level,
-    area: (s.level <= lowestBase ? solid : upperSolid).slice((s.level + 1) * M).area(),
+    area: (() => {
+      let base = s.level <= lowestBase ? solid : upperSolid;
+      for (const v of model.boxes.filter(
+        (b) => b.kind === "void" && b.z0 <= s.level + 1 && b.z1 >= s.level + 1,
+      ))
+        base = base.subtract(boxSolid(v));
+      return base.slice((s.level + 1) * M).area();
+    })(),
   }));
 
   // split by face orientation

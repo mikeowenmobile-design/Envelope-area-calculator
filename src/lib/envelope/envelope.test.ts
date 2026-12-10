@@ -100,4 +100,44 @@ describe("Plot 4 reference case (hand calculation 4 Dec 2026)", () => {
     expect(hip.volume).toBeCloseTo(210 - 9, 6);
     expect(hip.floorAreas[0]!.area).toBeCloseTo(60, 6);
   });
+  it("a void box takes floor area off only", async () => {
+    const wing = {
+      id: "b",
+      name: "Box",
+      x: 0,
+      y: 0,
+      length: 10000,
+      width: 5000,
+      ridgeAlong: "x" as const,
+      sideA: { eaves: 5000, pitch: null },
+      sideB: { eaves: 5000, pitch: null },
+      ceiling: 5000,
+    };
+    const storeys = [
+      { name: "GF", level: 0 },
+      { name: "FF", level: 2500 },
+    ];
+    const plain = await calculate({ storeys, boxes: [], wings: [wing] });
+    const r = await calculate({
+      storeys,
+      wings: [wing],
+      boxes: [
+        {
+          id: "v",
+          name: "Void",
+          kind: "void",
+          x0: 0,
+          x1: 2000,
+          y0: 0,
+          y1: 5000,
+          z0: 2400,
+          z1: 2600,
+        },
+      ],
+    });
+    expect(r.envelopeArea).toBeCloseTo(plain.envelopeArea, 6);
+    expect(r.volume).toBeCloseTo(plain.volume, 6);
+    expect(r.floorAreas[0]!.area).toBeCloseTo(50, 6);
+    expect(r.floorAreas[1]!.area).toBeCloseTo(40, 6);
+  });
 });

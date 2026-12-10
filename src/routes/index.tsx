@@ -438,6 +438,17 @@ function Index() {
                     <Plus className="size-4" />
                     Add cut-out
                   </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      setModel({
+                        boxes: [...job.model.boxes, newBox("void", job.model.boxes.length + 1)],
+                      })
+                    }
+                  >
+                    <Plus className="size-4" />
+                    Add void
+                  </Button>
                 </div>
               </TabsContent>
             </Tabs>

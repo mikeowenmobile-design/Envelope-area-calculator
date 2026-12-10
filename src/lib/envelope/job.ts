@@ -86,7 +86,12 @@ export function newWing(n: number): Wing {
 export function newBox(kind: Box["kind"], n: number): Box {
   return {
     id: newId(),
-    name: kind === "add" ? `Dormer / bay ${n}` : `Recess / cut-out ${n}`,
+    name:
+      kind === "add"
+        ? `Dormer / bay ${n}`
+        : kind === "void"
+          ? `Void ${n}`
+          : `Recess / cut-out ${n}`,
     kind,
     x0: 0,
     x1: 1500,
