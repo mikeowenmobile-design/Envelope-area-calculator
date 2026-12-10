@@ -33,24 +33,22 @@ export type ModelInput = {
 
 export const AI_NOT_CONNECTED = "AI_NOT_CONNECTED";
 
-function imageBlock(dataUrl: string) {
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
+type ImageType = (typeof IMAGE_TYPES)[number];
+const isImageType = (t: string | undefined): t is ImageType => IMAGE_TYPES.includes(t as ImageType);
+
+function imageBlock(dataUrl: string): MessagesContentBlock {
   const match = /^data:([^;,]+);base64,(.*)$/s.exec(dataUrl);
   const mediaType = match?.[1];
   const data = match?.[2];
-  if (
-    !data ||
-    (mediaType !== "image/jpeg" &&
-      mediaType !== "image/png" &&
-      mediaType !== "image/gif" &&
-      mediaType !== "image/webp")
-  ) {
+  if (!data || !isImageType(mediaType)) {
     throw new Error("Each image must be a base64 JPEG, PNG, GIF or WebP data URL.");
   }
 
   return {
-    type: "image" as const,
+    type: "image",
     source: {
-      type: "base64" as const,
+      type: "base64",
       media_type: mediaType,
       data,
     },
