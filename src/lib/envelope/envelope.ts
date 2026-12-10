@@ -44,6 +44,10 @@ export type Wing = {
   ceiling: number | null;
   /** floor level of this wing above GF FFL (mm), normally 0 */
   base?: number;
+  /** hipped end: sloped ceiling rising from the end wall at the start (A) or end (B) of the ridge.
+   *  Absent or null = gable end (wall straight up). */
+  endA?: Side | null;
+  endB?: Side | null;
   /** single storey: no floor above this wing's base (a vaulted or double-height room). Upper storeys'
    *  floor areas leave it out; the envelope and volume are unchanged. */
   singleStorey?: boolean;
@@ -199,7 +203,36 @@ export async function calculate(model: Model): Promise<Result> {
         const Y = w.ridgeAlong === "y" ? w.y + t : w.y + u;
         pts.push([X * M, Y * M, z * M]);
       }
-    const wingSolid = Manifold.hull(pts);
+    let wingSolid = Manifold.hull(pts);
+    const ends = [w.endA, w.endB];
+    if (ends.some((e) => e && e.pitch != null && e.pitch > 0)) {
+      // sloped ceiling rising from the end walls: intersect with a prism whose profile runs along the ridge
+      const base = w.base ?? 0;
+      const top = Math.max(...prof.map((p) => p[1])) + 1;
+      const L = w.length;
+      const run = (e: Side | null | undefined) =>
+        e && e.pitch != null && e.pitch > 0
+          ? Math.min(L, (top - e.eaves) / Math.tan((e.pitch * Math.PI) / 180))
+          : 0;
+      const eA = w.endA,
+        eB = w.endB;
+      const endProf: [number, number][] = [
+        [0, base],
+        [L, base],
+      ];
+      if (run(eB) > 0) endProf.push([L, eB!.eaves], [L - run(eB), top]);
+      else endProf.push([L, top]);
+      if (run(eA) > 0) endProf.push([run(eA), top], [0, eA!.eaves]);
+      else endProf.push([0, top]);
+      const ep: [number, number, number][] = [];
+      for (const [t, z] of endProf)
+        for (const u of [0, w.width]) {
+          const X = w.ridgeAlong === "y" ? w.x + u : w.x + t;
+          const Y = w.ridgeAlong === "y" ? w.y + t : w.y + u;
+          ep.push([X * M, Y * M, z * M]);
+        }
+      wingSolid = wingSolid.intersect(Manifold.hull(ep));
+    }
     solids.push(wingSolid);
     if (!w.singleStorey) upperSolids.push(wingSolid);
   }

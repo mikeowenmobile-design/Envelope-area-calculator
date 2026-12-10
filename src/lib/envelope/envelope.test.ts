@@ -71,4 +71,33 @@ describe("Plot 4 reference case (hand calculation 4 Dec 2026)", () => {
     expect(r.floorAreas[0]!.area).toBeCloseTo(60, 6);
     expect(r.floorAreas[1]!.area).toBeCloseTo(40, 6);
   });
+  it("a hipped end trims the end of the wing", async () => {
+    const wing = {
+      id: "h",
+      name: "Hip",
+      x: 0,
+      y: 0,
+      length: 10000,
+      width: 6000,
+      ridgeAlong: "x" as const,
+      sideA: { eaves: 2000, pitch: 45 },
+      sideB: { eaves: 2000, pitch: 45 },
+      ceiling: null,
+    };
+    const gable = await calculate({
+      storeys: [{ name: "GF", level: 0 }],
+      boxes: [],
+      wings: [wing],
+    });
+    const hip = await calculate({
+      storeys: [{ name: "GF", level: 0 }],
+      boxes: [],
+      wings: [{ ...wing, endA: { eaves: 2000, pitch: 45 } }],
+    });
+    // the hip removes a pyramid-like wedge: 1/3 x base 6 x 3 x height 3 = 18 m3 less a prism's half... check volume exactly
+    // gable volume = (6 x 2 + 0.5 x 6 x 3) x 10 = 210; hipped end removes a 3 m deep wedge of the roof part: 3 x 9 - (1/3 x 6 x 3 x 3) = 9
+    expect(gable.volume).toBeCloseTo(210, 6);
+    expect(hip.volume).toBeCloseTo(210 - 9, 6);
+    expect(hip.floorAreas[0]!.area).toBeCloseTo(60, 6);
+  });
 });

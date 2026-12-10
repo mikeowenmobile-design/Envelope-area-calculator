@@ -146,6 +146,40 @@ export function WingCard({ wing, colour, onChange, onDuplicate, onDelete }: Prop
           hint="Above ground floor. Blank = vaulted to apex"
         />
       </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(["endA", "endB"] as const).map((k) => {
+          const end = wing[k];
+          const label =
+            k === "endA"
+              ? "Hipped end at the start of the ridge"
+              : "Hipped end at the end of the ridge";
+          return (
+            <div key={k} className="space-y-2">
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={!!end}
+                  onCheckedChange={(c) =>
+                    set({
+                      [k]:
+                        c === true
+                          ? { eaves: wing.sideA.eaves, pitch: wing.sideA.pitch ?? 45 }
+                          : null,
+                    })
+                  }
+                />
+                {label}
+              </label>
+              {end && (
+                <SideFields
+                  title={k === "endA" ? "Start end (A)" : "Finish end (B)"}
+                  side={end}
+                  onChange={(s) => set({ [k]: s })}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
       <label className="flex items-center gap-2 text-sm">
         <Checkbox
           checked={!!wing.singleStorey}
