@@ -1,16 +1,6 @@
-/**
- * The ONE place the app talks to an AI model. Server-only.
- *
- * TO BE CONNECTED IN LOVABLE: implement callModel() with Lovable's AI gateway
- * (LOVABLE_API_KEY stays on the server). Requirements:
- *   - a model that reads images well (a Claude Sonnet or Opus model from the gateway if available)
- *   - send `system` as the system prompt, and one user message made of `text` followed by every
- *     image in `images` (each is a data URL, "data:image/jpeg;base64,...") in order
- *   - allow `maxTokens` output tokens (default 8000), temperature 0 if the model accepts it
- *   - return the model's reply text exactly; throw an Error with a short readable message on failure
- *     (402 = out of credits, 429 = rate limited)
- * Nothing else in the app needs to change.
- */
+import { GatewayError, streamMessage } from "@lovable.dev/ai-gateway";
+
+/** The one place the app talks to an AI model. Server-only. */
 export type ModelInput = {
   system: string;
   text: string;
@@ -20,7 +10,67 @@ export type ModelInput = {
 
 export const AI_NOT_CONNECTED = "AI_NOT_CONNECTED";
 
+function imageBlock(dataUrl: string) {
+  const match = /^data:([^;,]+);base64,(.*)$/s.exec(dataUrl);
+  const mediaType = match?.[1];
+  const data = match?.[2];
+  if (
+    !data ||
+    (mediaType !== "image/jpeg" &&
+      mediaType !== "image/png" &&
+      mediaType !== "image/gif" &&
+      mediaType !== "image/webp")
+  ) {
+    throw new Error("Each image must be a base64 JPEG, PNG, GIF or WebP data URL.");
+  }
+
+  return {
+    type: "image" as const,
+    source: {
+      type: "base64" as const,
+      media_type: mediaType,
+      data,
+    },
+  };
+}
+
+function readableError(error: unknown): Error {
+  if (error instanceof GatewayError) {
+    if (error.httpStatus === 402 || error.code === "payment_required") {
+      return new Error("402: AI credits have run out.");
+    }
+    if (error.httpStatus === 429 || error.code === "rate_limited") {
+      return new Error("429: Too many AI requests; please try again shortly.");
+    }
+    const status = error.httpStatus ? ` (${error.httpStatus})` : "";
+    return new Error(`AI request failed${status}: ${error.message}`);
+  }
+  const message = error instanceof Error ? error.message : "Unknown error";
+  return new Error(`AI request failed: ${message}`);
+}
+
 export async function callModel(input: ModelInput): Promise<string> {
-  void input;
-  throw new Error(AI_NOT_CONNECTED);
+  try {
+    const content = [
+      { type: "text" as const, text: input.text },
+      ...(input.images ?? []).map(imageBlock),
+    ];
+    const stream = await streamMessage({
+      model: "anthropic/claude-sonnet-5-5",
+      system: input.system,
+      messages: [{ role: "user", content }],
+      max_tokens: input.maxTokens ?? 8000,
+      // This model's request contract only supports its default temperature.
+    });
+
+    let reply = "";
+    for await (const event of stream) {
+      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        reply += event.delta.text;
+      }
+    }
+    return reply;
+  } catch (error) {
+    throw readableError(error);
+  }
 }
