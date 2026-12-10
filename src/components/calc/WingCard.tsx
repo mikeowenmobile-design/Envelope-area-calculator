@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { NumField, TextField } from "./NumField";
 import { cn } from "@/lib/utils";
 
@@ -145,6 +146,13 @@ export function WingCard({ wing, colour, onChange, onDuplicate, onDelete }: Prop
           hint="Above ground floor. Blank = vaulted to apex"
         />
       </div>
+      <label className="flex items-center gap-2 text-sm">
+        <Checkbox
+          checked={!!wing.singleStorey}
+          onCheckedChange={(c) => set({ singleStorey: c === true })}
+        />
+        Single storey (vaulted or double-height: no first floor in this wing)
+      </label>
       <div className="grid gap-2 sm:grid-cols-2">
         <SideFields title={names.a} side={wing.sideA} onChange={(s) => set({ sideA: s })} />
         <SideFields title={names.b} side={wing.sideB} onChange={(s) => set({ sideB: s })} />

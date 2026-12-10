@@ -44,6 +44,9 @@ export type Wing = {
   ceiling: number | null;
   /** floor level of this wing above GF FFL (mm), normally 0 */
   base?: number;
+  /** single storey: no floor above this wing's base (a vaulted or double-height room). Upper storeys'
+   *  floor areas leave it out; the envelope and volume are unchanged. */
+  singleStorey?: boolean;
   /** where the figures came from (e.g. the AI's evidence), shown to the tester */
   note?: string;
   /** how sure the drawing reader was */
@@ -168,6 +171,8 @@ export async function calculate(model: Model): Promise<Result> {
   const { Manifold } = await wasm();
   const warnings: string[] = [];
   const solids: ManifoldSolid[] = [];
+  const upperSolids: ManifoldSolid[] = []; // wings that have floors above their base
+  const lowestBase = Math.min(0, ...model.wings.map((w) => w.base ?? 0));
   const wingProfiles: Result["wingProfiles"] = [];
 
   for (const w of model.wings) {
@@ -194,7 +199,9 @@ export async function calculate(model: Model): Promise<Result> {
         const Y = w.ridgeAlong === "y" ? w.y + t : w.y + u;
         pts.push([X * M, Y * M, z * M]);
       }
-    solids.push(Manifold.hull(pts));
+    const wingSolid = Manifold.hull(pts);
+    solids.push(wingSolid);
+    if (!w.singleStorey) upperSolids.push(wingSolid);
   }
   const boxSolid = (b: Box) => {
     const pts: [number, number, number][] = [];
@@ -202,18 +209,27 @@ export async function calculate(model: Model): Promise<Result> {
       for (const Y of [b.y0, b.y1]) for (const Z of [b.z0, b.z1]) pts.push([X * M, Y * M, Z * M]);
     return Manifold.hull(pts);
   };
-  for (const b of model.boxes.filter((b) => b.kind === "add")) solids.push(boxSolid(b));
+  for (const b of model.boxes.filter((b) => b.kind === "add")) {
+    solids.push(boxSolid(b));
+    upperSolids.push(boxSolid(b));
+  }
   if (solids.length === 0) throw new Error("Nothing to calculate - add at least one wing");
+  const removes = model.boxes.filter((b) => b.kind === "remove").map(boxSolid);
   let solid = Manifold.union(solids);
-  for (const b of model.boxes.filter((b) => b.kind === "remove"))
-    solid = solid.subtract(boxSolid(b));
+  for (const r of removes) solid = solid.subtract(r);
+  // solid used for upper storeys' floor areas: single-storey wings (vaults, double-height rooms) left out
+  let upperSolid = solid;
+  if (model.wings.some((w) => w.singleStorey)) {
+    upperSolid = upperSolids.length ? Manifold.union(upperSolids) : Manifold.union([]);
+    for (const r of removes) upperSolid = upperSolid.subtract(r);
+  }
 
   const envelopeArea = solid.surfaceArea();
   const volume = solid.volume();
   const floorAreas = model.storeys.map((s) => ({
     name: s.name,
     level: s.level,
-    area: solid.slice((s.level + 1) * M).area(),
+    area: (s.level <= lowestBase ? solid : upperSolid).slice((s.level + 1) * M).area(),
   }));
 
   // split by face orientation
