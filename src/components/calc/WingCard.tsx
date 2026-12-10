@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { NumField, TextField } from "./NumField";
+import { cn } from "@/lib/utils";
 
 type Props = {
   wing: Wing;
@@ -82,6 +83,23 @@ export function WingCard({ wing, colour, onChange, onDuplicate, onDelete }: Prop
           <Trash2 className="size-4" />
         </Button>
       </div>
+      {wing.note && (
+        <p
+          className={cn(
+            "rounded-md border px-2.5 py-1.5 text-xs",
+            wing.confidence === "low"
+              ? "border-destructive/40 bg-destructive/5"
+              : wing.confidence === "medium"
+                ? "border-amber-400/60 bg-amber-50"
+                : "bg-muted/40",
+          )}
+        >
+          <span className="font-medium">
+            From the drawings{wing.confidence ? ` (${wing.confidence} confidence)` : ""}:{" "}
+          </span>
+          {wing.note}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <div className="col-span-2 space-y-1 sm:col-span-1">
           <Label className="text-xs font-medium text-muted-foreground">Ridge runs</Label>

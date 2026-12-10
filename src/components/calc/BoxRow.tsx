@@ -54,6 +54,14 @@ export function BoxRow({
         <NumField label="Y to" value={box.y1} onChange={(v) => set({ y1: v ?? 0 })} />
         <NumField label="Height to" value={box.z1} onChange={(v) => set({ z1: v ?? 0 })} />
       </div>
+      {box.note && (
+        <p className="rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs">
+          <span className="font-medium">
+            From the drawings{box.confidence ? ` (${box.confidence} confidence)` : ""}:{" "}
+          </span>
+          {box.note}
+        </p>
+      )}
       <p className="text-[11px] text-muted-foreground">
         {box.kind === "add"
           ? "Draw the box from the dormer front back into the main roof, up to the dormer ceiling. Only the part outside the wing counts."

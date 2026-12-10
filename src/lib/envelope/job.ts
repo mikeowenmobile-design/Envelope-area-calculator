@@ -22,12 +22,24 @@ export type JobDetails = {
   notes: string;
 };
 
+export type AiReading = {
+  file: string;
+  date: string;
+  sheets: { pageNo: number; title: string }[];
+  assumptions: string[];
+  questions: string[];
+  excluded: string[];
+  problems: string[];
+};
+
 export type Job = {
   version: 1;
   details: JobDetails;
   model: Model;
   /** site measurements keyed by check-point id (mm) */
   measured: Record<string, number | null>;
+  /** set when the wings came from the drawing reader */
+  aiReading?: AiReading;
 };
 
 const today = () => new Date().toISOString().slice(0, 10);

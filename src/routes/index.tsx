@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileDown, FolderOpen, Plus, Printer, RotateCcw, Save } from "lucide-react";
+import { FileDown, FolderOpen, Plus, Printer, RotateCcw, Save, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import type { Model, Result, Wing, Box, Storey } from "@/lib/envelope/envelope";
@@ -37,6 +37,7 @@ import { BoxRow } from "@/components/calc/BoxRow";
 import { PlanSketch, SectionSketch, wingColour } from "@/components/calc/Sketches";
 import { CheckSheet, Headline, SapComparison } from "@/components/calc/Results";
 import { PrintRecord } from "@/components/calc/PrintRecord";
+import { DrawingReader } from "@/components/calc/DrawingReader";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -66,6 +67,8 @@ function Index() {
   const fileRef = useRef<HTMLInputElement>(null);
   const loaded = useRef(false);
   const [mounted, setMounted] = useState(false);
+  const [readerOpen, setReaderOpen] = useState(false);
+  const [readerFile, setReaderFile] = useState<File | null>(null);
 
   // load the last job from this browser
   useEffect(() => {
@@ -122,11 +125,8 @@ function Index() {
   const openFile = async (file?: File) => {
     if (!file) return;
     if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
-      toast.error("Reading drawing PDFs isn't built yet", {
-        description:
-          "For now, enter the wings by hand from the drawings. Open only accepts job files saved from this app (.envelope.json).",
-        duration: 10000,
-      });
+      setReaderFile(file);
+      setReaderOpen(true);
       return;
     }
     try {
@@ -177,6 +177,17 @@ function Index() {
             <Button variant="outline" size="sm" onClick={() => setJob(exampleJob())}>
               <RotateCcw className="size-4" />
               Plot 4 example
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setReaderFile(null);
+                setReaderOpen(true);
+              }}
+            >
+              <Sparkles className="size-4" />
+              Read drawings (PDF)
             </Button>
             <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
               <FolderOpen className="size-4" />
@@ -526,6 +537,28 @@ function Index() {
         </main>
       </div>
 
+      <DrawingReader
+        open={readerOpen}
+        onOpenChange={setReaderOpen}
+        initialFile={readerFile}
+        onLoad={(model, reading) => {
+          setJob((j) => ({
+            ...j,
+            model,
+            measured: {},
+            aiReading: reading,
+            details: {
+              ...j.details,
+              drawings: j.details.drawings || reading.file,
+              source: "drawings",
+              sourceNote: `Wings drafted by the AI drawing reader from ${reading.file} on ${reading.date}, then checked against the drawings by the tester.`,
+            },
+          }));
+          toast.success("Draft loaded", {
+            description: "Check each wing against the drawings before relying on it.",
+          });
+        }}
+      />
       <PrintRecord job={job} result={result} checks={checks} />
     </div>
   );

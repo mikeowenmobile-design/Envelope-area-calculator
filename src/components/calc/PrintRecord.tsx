@@ -220,6 +220,33 @@ export function PrintRecord({
         </table>
       )}
 
+      {job.aiReading && (
+        <section className="mb-3 break-inside-avoid text-[9pt]">
+          <h2 className="mb-1 text-base font-bold">Drawing reader notes</h2>
+          <p>
+            Wings drafted by AI from {job.aiReading.file} (
+            {job.aiReading.sheets.map((s) => s.title).join(", ")}) on {job.aiReading.date}, then
+            checked by the tester against the drawings.
+          </p>
+          {[
+            ["Assumptions", job.aiReading.assumptions],
+            ["Questions raised", job.aiReading.questions],
+            ["Left outside the envelope", job.aiReading.excluded],
+          ].map(([t, items]) =>
+            (items as string[]).length ? (
+              <div key={t as string}>
+                <p className="mt-1 font-semibold">{t as string}</p>
+                <ul className="list-disc pl-5">
+                  {(items as string[]).map((i) => (
+                    <li key={i}>{i}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null,
+          )}
+        </section>
+      )}
+
       <section className="break-inside-avoid">
         <h2 className="mb-1 text-base font-bold">Plan sketch</h2>
         <div className="mx-auto max-w-[150mm]">

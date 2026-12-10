@@ -44,6 +44,10 @@ export type Wing = {
   ceiling: number | null;
   /** floor level of this wing above GF FFL (mm), normally 0 */
   base?: number;
+  /** where the figures came from (e.g. the AI's evidence), shown to the tester */
+  note?: string;
+  /** how sure the drawing reader was */
+  confidence?: "high" | "medium" | "low";
 };
 
 export type Box = {
@@ -56,6 +60,8 @@ export type Box = {
   y1: number;
   z0: number;
   z1: number;
+  note?: string;
+  confidence?: "high" | "medium" | "low";
 };
 
 export type Storey = {
