@@ -1,5 +1,18 @@
 import { GatewayError, streamMessage } from "@lovable.dev/ai-gateway";
 
+// The Messages surface has no bundled model types (they come from `ai-gateway generate`, which needs the
+// project's API key). This narrow signature covers exactly what this file sends and reads.
+type MessagesStreamEvent = { type: string; delta?: { type?: string; text?: string } };
+type MessagesPayload = {
+  model: string;
+  system: string;
+  messages: { role: "user"; content: unknown[] }[];
+  max_tokens: number;
+};
+const streamClaude = streamMessage as unknown as (
+  payload: MessagesPayload,
+) => Promise<AsyncIterable<MessagesStreamEvent>>;
+
 /** The one place the app talks to an AI model. Server-only. */
 export type ModelInput = {
   system: string;
@@ -55,7 +68,7 @@ export async function callModel(input: ModelInput): Promise<string> {
       { type: "text" as const, text: input.text },
       ...(input.images ?? []).map(imageBlock),
     ];
-    const stream = await streamMessage({
+    const stream = await streamClaude({
       model: "anthropic/claude-sonnet-5-5",
       system: input.system,
       messages: [{ role: "user", content }],
@@ -65,8 +78,8 @@ export async function callModel(input: ModelInput): Promise<string> {
 
     let reply = "";
     for await (const event of stream) {
-      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-        reply += event.delta.text;
+      if (event.type === "content_block_delta" && event.delta?.type === "text_delta") {
+        reply += event.delta.text ?? "";
       }
     }
     return reply;
