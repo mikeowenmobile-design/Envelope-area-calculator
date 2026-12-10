@@ -159,7 +159,12 @@ export function downloadJob(job: Job) {
 }
 
 export async function readJobFile(file: File): Promise<Job> {
-  const j = JSON.parse(await file.text());
+  let j;
+  try {
+    j = JSON.parse(await file.text());
+  } catch {
+    throw new Error("That file isn't a job saved from this app (.envelope.json)");
+  }
   if (j?.version !== 1 || !j.model) throw new Error("This file is not an envelope calculator job");
   return { ...j, details: { ...emptyDetails(), ...j.details }, measured: j.measured ?? {} };
 }

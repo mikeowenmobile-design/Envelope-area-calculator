@@ -121,6 +121,14 @@ function Index() {
 
   const openFile = async (file?: File) => {
     if (!file) return;
+    if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
+      toast.error("Reading drawing PDFs isn't built yet", {
+        description:
+          "For now, enter the wings by hand from the drawings. Open only accepts job files saved from this app (.envelope.json).",
+        duration: 10000,
+      });
+      return;
+    }
     try {
       setJob(await readJobFile(file));
       toast.success(`Opened ${file.name}`);
@@ -137,7 +145,14 @@ function Index() {
     );
 
   return (
-    <div className="min-h-screen bg-background">
+    <div
+      className="min-h-screen bg-background"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        openFile(e.dataTransfer.files?.[0]);
+      }}
+    >
       <Toaster />
       <div className="print:hidden">
         <header className="border-b bg-card">
@@ -170,7 +185,7 @@ function Index() {
             <input
               ref={fileRef}
               type="file"
-              accept=".json,application/json"
+              accept=".json,application/json,.pdf"
               className="hidden"
               onChange={(e) => {
                 openFile(e.target.files?.[0]);
