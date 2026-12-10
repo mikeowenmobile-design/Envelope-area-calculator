@@ -1,0 +1,208 @@
+/**
+ * Envelope area engine - ATTMA TSL1 / CIBSE TM23 measurement rules.
+ *
+ * The heated volume is modelled as a set of "wings": each wing is a plan rectangle,
+ * measured to internal finished faces, extruded along its ridge with one cross-section
+ * (walls, slopes and an optional flat ceiling). Boxes can be added (dormers, bays) or
+ * removed (recessed porches, integral garages, double-height voids are NOT removed).
+ *
+ * The engine unions the solids, then reads off:
+ *   - envelope area  = total surface area of the union (TSL1 2.1: walls + roof/ceiling + lowest floor,
+ *                      no deductions at junctions of internal walls/floors)
+ *   - volume         = volume of the union (internal walls, floors, voids not deducted)
+ *   - floor area per storey = plan area of a horizontal slice just above that storey's FFL
+ *   - a split of the envelope into floors / walls / ceilings & roof, from the face normals.
+ *
+ * Units: inputs in millimetres, outputs in m² and m³.
+ */
+import Module from 'manifold-3d';
+
+export type Side = {
+  /** height above GF FFL (mm) where the wall meets the sloped ceiling, or the wall height if no slope */
+  eaves: number;
+  /** roof pitch in degrees for the sloped ceiling rising from this side; null = wall runs straight up to the flat ceiling */
+  pitch: number | null;
+};
+
+export type Wing = {
+  id: string;
+  name: string;
+  /** internal plan corner (mm) - the minimum x and minimum y of the rectangle */
+  x: number;
+  y: number;
+  /** internal length along the ridge (mm) */
+  length: number;
+  /** internal width across the ridge = section width (mm) */
+  width: number;
+  /** direction the ridge runs on plan */
+  ridgeAlong: 'x' | 'y';
+  /** side A is the side at the smaller coordinate across the ridge, side B the larger */
+  sideA: Side;
+  sideB: Side;
+  /** flat ceiling height above GF FFL (mm); null = vaulted to the apex */
+  ceiling: number | null;
+  /** floor level of this wing above GF FFL (mm), normally 0 */
+  base?: number;
+};
+
+export type Box = {
+  id: string;
+  name: string;
+  kind: 'add' | 'remove';
+  x0: number; x1: number; y0: number; y1: number; z0: number; z1: number;
+};
+
+export type Storey = { name: string; level: number };
+
+export type Model = {
+  storeys: Storey[];
+  wings: Wing[];
+  boxes: Box[];
+};
+
+export type Result = {
+  envelopeArea: number;
+  volume: number;
+  floorAreas: { name: string; level: number; area: number }[];
+  totalFloorArea: number;
+  split: { floors: number; walls: number; ceilings: number };
+  wingProfiles: { id: string; name: string; profile: [number, number][]; profileArea: number; wallA: number; wallB: number; apex: number }[];
+  warnings: string[];
+};
+
+let wasmPromise: Promise<any> | null = null;
+async function wasm() {
+  if (!wasmPromise) {
+    wasmPromise = (async () => {
+      const w = await (Module as any)();
+      w.setup();
+      return w;
+    })();
+  }
+  return wasmPromise;
+}
+
+/** Cross-section polygon of a wing in (u, z), u = 0..width from side A. Convex, counter-clockwise, mm. */
+export function wingProfile(w: Wing): [number, number][] {
+  const W = w.width;
+  const base = w.base ?? 0;
+  const lines: { a: number; b: number }[] = []; // z = a + b*u, ceiling limits
+  if (w.ceiling != null) lines.push({ a: w.ceiling, b: 0 });
+  if (w.sideA.pitch != null) {
+    const t = Math.tan((w.sideA.pitch * Math.PI) / 180);
+    lines.push({ a: w.sideA.eaves, b: t });
+  }
+  if (w.sideB.pitch != null) {
+    const t = Math.tan((w.sideB.pitch * Math.PI) / 180);
+    lines.push({ a: w.sideB.eaves + t * W, b: -t });
+  }
+  if (lines.length === 0) throw new Error(`${w.name}: needs a flat ceiling height or a roof pitch`);
+  const top = (u: number) => Math.min(...lines.map((l) => l.a + l.b * u));
+  const us = new Set<number>([0, W]);
+  for (let i = 0; i < lines.length; i++)
+    for (let j = i + 1; j < lines.length; j++) {
+      const db = lines[i].b - lines[j].b;
+      if (Math.abs(db) < 1e-12) continue;
+      const u = (lines[j].a - lines[i].a) / db;
+      if (u > 0 && u < W) us.add(u);
+    }
+  const sorted = [...us].sort((p, q) => p - q);
+  const pts: [number, number][] = [[0, base], [W, base]];
+  for (const u of [...sorted].reverse()) pts.push([u, top(u)]);
+  // drop collinear points on the top edge
+  const out: [number, number][] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[(i - 1 + pts.length) % pts.length], c = pts[i], n = pts[(i + 1) % pts.length];
+    const cross = (c[0] - p[0]) * (n[1] - c[1]) - (c[1] - p[1]) * (n[0] - c[0]);
+    if (Math.abs(cross) > 1e-6) out.push(c);
+  }
+  return out;
+}
+
+function polyArea(p: [number, number][]) {
+  let s = 0;
+  for (let i = 0; i < p.length; i++) {
+    const [x1, y1] = p[i], [x2, y2] = p[(i + 1) % p.length];
+    s += x1 * y2 - x2 * y1;
+  }
+  return Math.abs(s) / 2;
+}
+
+const M = 0.001; // mm -> m
+
+export async function calculate(model: Model): Promise<Result> {
+  const { Manifold } = await wasm();
+  const warnings: string[] = [];
+  const solids: any[] = [];
+  const wingProfiles: Result['wingProfiles'] = [];
+
+  for (const w of model.wings) {
+    if (!(w.length > 0 && w.width > 0)) { warnings.push(`${w.name}: length and width must be above zero`); continue; }
+    const prof = wingProfile(w);
+    const topAt = (u: number) => Math.max(...prof.filter((p) => Math.abs(p[0] - u) < 1e-6).map((p) => p[1]));
+    wingProfiles.push({
+      id: w.id, name: w.name, profile: prof, profileArea: (polyArea(prof) * M * M),
+      wallA: topAt(0), wallB: topAt(w.width), apex: Math.max(...prof.map((p) => p[1])),
+    });
+    const pts: [number, number, number][] = [];
+    for (const [u, z] of prof)
+      for (const t of [0, w.length]) {
+        const X = w.ridgeAlong === 'y' ? w.x + u : w.x + t;
+        const Y = w.ridgeAlong === 'y' ? w.y + t : w.y + u;
+        pts.push([X * M, Y * M, z * M]);
+      }
+    solids.push(Manifold.hull(pts));
+  }
+  const boxSolid = (b: Box) => {
+    const pts: [number, number, number][] = [];
+    for (const X of [b.x0, b.x1]) for (const Y of [b.y0, b.y1]) for (const Z of [b.z0, b.z1]) pts.push([X * M, Y * M, Z * M]);
+    return Manifold.hull(pts);
+  };
+  for (const b of model.boxes.filter((b) => b.kind === 'add')) solids.push(boxSolid(b));
+  if (solids.length === 0) throw new Error('Nothing to calculate - add at least one wing');
+  let solid = Manifold.union(solids);
+  for (const b of model.boxes.filter((b) => b.kind === 'remove')) solid = solid.subtract(boxSolid(b));
+
+  const envelopeArea = solid.surfaceArea();
+  const volume = solid.volume();
+  const floorAreas = model.storeys.map((s) => ({ name: s.name, level: s.level, area: solid.slice((s.level + 1) * M).area() }));
+
+  // split by face orientation
+  const mesh = solid.getMesh();
+  const v = mesh.vertProperties, np = mesh.numProp, tv = mesh.triVerts;
+  const split = { floors: 0, walls: 0, ceilings: 0 };
+  for (let i = 0; i < tv.length; i += 3) {
+    const a = tv[i] * np, b = tv[i + 1] * np, c = tv[i + 2] * np;
+    const ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2];
+    const wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    const len = Math.hypot(nx, ny, nz);
+    const area = len / 2;
+    const cz = nz / (len || 1);
+    if (cz < -0.99) split.floors += area;
+    else if (Math.abs(cz) < 0.01) split.walls += area;
+    else split.ceilings += area;
+  }
+  return {
+    envelopeArea, volume, floorAreas,
+    totalFloorArea: floorAreas.reduce((s, f) => s + f.area, 0),
+    split, wingProfiles, warnings,
+  };
+}
+
+/** Suggested on-site reference check points (TSL1 2.2 asks for at least two). */
+export function suggestChecks(model: Model) {
+  const checks: { what: string; drawing: number }[] = [];
+  const wings = [...model.wings].sort((a, b) => b.length * b.width - a.length * a.width);
+  for (const w of wings.slice(0, 3)) {
+    checks.push({ what: `${w.name}: internal length (along the ridge)`, drawing: w.length });
+    checks.push({ what: `${w.name}: internal width (wall to wall)`, drawing: w.width });
+  }
+  for (const w of model.wings) {
+    if (w.ceiling == null) continue;
+    const storey = [...model.storeys].sort((a, b) => b.level - a.level).find((s) => s.level < w.ceiling!);
+    if (storey) checks.push({ what: `${w.name}: floor to ceiling on ${storey.name}`, drawing: w.ceiling - storey.level });
+  }
+  const seen = new Set<string>();
+  return checks.filter((c) => (seen.has(c.what) ? false : (seen.add(c.what), true)));
+}
